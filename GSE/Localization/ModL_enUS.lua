@@ -398,3 +398,18 @@ L["Macro found by the name %sPVP%s. Rename this macro to a different name to be 
 
 -- GSE 2.2.07
 L["Random - It will select .... a spell, any spell"] = true
+
+-- Backported for this Legion fork: sequence contexts, one off events,
+-- target protection.
+L["Arena"] = true
+L["Mythic+"] = true
+L["Timewalking"] = true
+L["%s setting changed to Default."] = true
+L["A GS-E one off event failed.  Please report this to the GS-E Discord."] = true
+L["The command "] = true
+L["/gs target|r will toggle the requirement that you have a target before a sequence will fire."] = true
+L["GS-E skipped a queue entry that failed: "] = true
+L["Ability %d is not assigned to a known spell."] = true
+L["Macro %s ability %d is not assigned to a known ability."] = true
+L["Target Protection on.  Sequences will require a target before they will fire."] = true
+L["Target Protection off.  Sequences will fire without a target."] = true

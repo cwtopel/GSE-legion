@@ -75,10 +75,14 @@ end
 GSE.CurrentGCD = GetSpellCooldown(61304)
 GSE.RecorderActive = false
 
--- Macro mode Status
+-- Macro mode Status.  Keep this list in step with Statics.VersionContexts and
+-- GSE:ZONE_CHANGED_NEW_AREA().
 GSE.PVPFlag = false
 GSE.inRaid = false
 GSE.inMythic = false
 GSE.inDungeon = false
 GSE.inHeroic = false
 GSE.inParty = false
+GSE.inArena = false
+GSE.inMythicPlus = false
+GSE.inTimeWalking = false

@@ -54,37 +54,21 @@ end
 
 function GSE:ZONE_CHANGED_NEW_AREA()
   local name, type, difficulty, difficultyName, maxPlayers, playerDifficulty, isDynamicInstance, mapID, instanceGroupSize = GetInstanceInfo()
-  if type == "arena" or type == "pvp" then
-    GSE.PVPFlag = true
-  else
-    GSE.PVPFlag = false
-  end
-  if difficulty == 23 then
-    GSE.inMythic = true
-  else
-    GSE.inMythic = false
-  end
-  if difficulty == 1 then
-    GSE.inDungeon = true
-  else
-    GSE.inDungeon = false
-  end
-  if difficulty == 2 or difficult == 24 then
-    GSE.inHeroic = true
-  else
-    GSE.inHeroic = false
-  end
-  if type == "raid" then
-    GSE.inRaid = true
-  else
-    GSE.inRaid = false
-  end
+
+  GSE.UpdateZoneFlags({ instanceType = type, difficulty = difficulty, instanceID = instanceID })
+  -- inParty stays "in a group" here rather than "in a normal dungeon": the
+  -- Party version is what people tag for any grouped content, raids included.
   if IsInGroup() then
     GSE.inParty = true
   else
     GSE.inParty = false
   end
-  GSE.PrintDebugMessage("PVP: " .. tostring(GSE.PVPFlag) .. " inMythic: " .. tostring(GSE.inMythic) .. " inRaid: " .. tostring(GSE.inRaid) .. " inDungeon " .. tostring(GSE.inDungeon) .. " inHeroic " .. tostring(GSE.inHeroic), Statics.DebugModules["API"])
+
+  GSE.PrintDebugMessage(string.format("Zone: %s Type: %s Difficulty: %s InstanceID: %s  PVP %s Arena %s Raid %s Mythic %s Mythic+ %s Heroic %s Dungeon %s Party %s Timewalking %s",
+    name, type, difficulty, instanceID,
+    tostring(GSE.PVPFlag), tostring(GSE.inArena), tostring(GSE.inRaid), tostring(GSE.inMythic), tostring(GSE.inMythicPlus),
+    tostring(GSE.inHeroic), tostring(GSE.inDungeon), tostring(GSE.inParty), tostring(GSE.inTimeWalking)), Statics.DebugModules["API"])
+
   GSE.ReloadSequences()
 end
 
@@ -150,7 +134,7 @@ function GSE:ADDON_LOADED(event, addon)
   if GSE.isEmpty(GSEOptions.MacroResetModifiers) then
     GSEOptions.MacroResetModifiers = {}
     GSEOptions.MacroResetModifiers["LeftButton"] = false
-    GSEOptions.MacroResetModifiers["RighttButton"] = false
+    GSEOptions.MacroResetModifiers["RightButton"] = false
     GSEOptions.MacroResetModifiers["MiddleButton"] = false
     GSEOptions.MacroResetModifiers["Button4"] = false
     GSEOptions.MacroResetModifiers["Button5"] = false
@@ -186,6 +170,10 @@ function GSE:ADDON_LOADED(event, addon)
   if GSE.isEmpty(GSEOptions.UseVerboseFormat) then
     GSEOptions.UseVerboseFormat = true
   end
+
+  -- Everything later than that lives in API/OneOffEvents.lua so that a
+  -- migration runs exactly once per install instead of on every load.
+  GSE.PerformOneOffEvents()
 end
 
 function GSE:UNIT_SPELLCAST_SUCCEEDED(event, unit, spell)
@@ -253,6 +241,7 @@ local function PrintGnomeHelp()
   GSE.Print(L["The command "] .. GSEOptions.CommandColour .. L["/gs showspec|r will show your current Specialisation and the SPECID needed to tag any existing macros."], GNOME)
   GSE.Print(L["The command "] .. GSEOptions.CommandColour .. L["/gs cleanorphans|r will loop through your macros and delete any left over GS-E macros that no longer have a sequence to match them."], GNOME)
   GSE.Print(L["The command "] .. GSEOptions.CommandColour .. L["/gs checkmacrosforerrors|r will loop through your macros and check for corrupt macro versions.  This will then show how to correct these issues."], GNOME)
+  GSE.Print(L["The command "] .. GSEOptions.CommandColour .. L["/gs target|r will toggle the requirement that you have a target before a sequence will fire."], GNOME)
 end
 
 GSE:RegisterChatCommand("gsse", "GSSlash")
@@ -299,6 +288,8 @@ function GSE:GSSlash(input)
     GSE.MoveMacroToClassFromGlobal()
   elseif string.lower(input) == "checkmacrosforerrors" then
     GSE.ScanMacrosForErrors()
+  elseif string.lower(input) == "target" or string.lower(input) == "requiretarget" then
+    GSE.ToggleTargetProtection()
   elseif string.lower(input) == "compressstring" then
     GSE.GUICompressFrame:Show()
   else
@@ -329,26 +320,54 @@ function GSE.StopOOCTimer()
 end
 
 
+--- Runs the work a single queue entry holds.
+function GSE.ProcessOOCQueueEntry(v)
+  if v.action == "UpdateSequence" then
+    GSE.OOCUpdateSequence(v.name, v.macroversion)
+  elseif v.action == "Save" then
+    GSE.OOCAddSequenceToCollection(v.sequencename, v.sequence, v.classid)
+  elseif v.action == "Replace" then
+    -- A Replace for a class the library has nothing for yet used to index
+    -- GSELibrary[nil] and throw.
+    local existing
+    if not GSE.isEmpty(GSELibrary[v.classid]) then
+      existing = GSELibrary[v.classid][v.sequencename]
+    end
+    if GSE.isEmpty(existing) then
+      GSE.OOCAddSequenceToCollection(v.sequencename, v.sequence, v.classid)
+    else
+      GSELibrary[v.classid][v.sequencename] = v.sequence
+    end
+    GSE.OOCUpdateSequence(v.sequencename, v.sequence.MacroVersions[GSE.GetActiveSequenceVersion(v.sequencename)])
+  elseif v.action == "openviewer" then
+    GSE.GUIShowViewer()
+  elseif v.action == "CheckMacroCreated" then
+    GSE.OOCCheckMacroCreated(v.sequencename, v.create)
+  end
+end
+
+--- Drains the out of combat queue.
 function GSE:ProcessOOCQueue()
-  for k,v in ipairs(GSE.OOCQueue) do
-    if not InCombatLockdown() then
-      if v.action == "UpdateSequence" then
-        GSE.OOCUpdateSequence(v.name, v.macroversion)
-      elseif v.action == "Save" then
-        GSE.OOCAddSequenceToCollection(v.sequencename, v.sequence, v.classid)
-      elseif v.action == "Replace" then
-        if GSE.isEmpty(GSELibrary[v.classid][v.sequencename]) then
-          GSE.OOCAddSequenceToCollection(v.sequencename, v.sequence, v.classid)
-        else
-          GSELibrary[v.classid][v.sequencename] = v.sequence
-        end
-        GSE.OOCUpdateSequence(v.sequencename, v.sequence.MacroVersions[GSE.GetActiveSequenceVersion(v.sequencename)])
-      elseif v.action == "openviewer" then
-        GSE.GUIShowViewer()
-      elseif v.action == "CheckMacroCreated" then
-        GSE.OOCCheckMacroCreated(v.sequencename, v.create)
+  if InCombatLockdown() then
+    return
+  end
+
+  -- The queue is swapped out while it drains.  Handlers queue more work (saving
+  -- a sequence schedules its button update) and that work belongs to the next
+  -- pass.  Marking processed entries nil in place, as this used to, leaves nils
+  -- in the array part: ipairs then reads the queue as empty and every later
+  -- entry - including anything queued after a handler threw - sat there
+  -- unprocessed until a /reload, which is what made GSE look dead.
+  local queue = GSE.OOCQueue
+  GSE.OOCQueue = {}
+  for i = 1, table.maxn(queue) do
+    local v = queue[i]
+    if v then
+      local success, errorMessage = pcall(GSE.ProcessOOCQueueEntry, v)
+      if not success then
+        -- Drop the entry that threw and keep the rest draining.
+        GSE.Print(L["GS-E skipped a queue entry that failed: "] .. " " .. tostring(v.action) .. " " .. tostring(errorMessage), GSEOptions.EmphasisColour)
       end
-      GSE.OOCQueue[k] = nil
     end
   end
 end
