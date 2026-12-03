@@ -64,6 +64,15 @@ describe("GSE.GetActiveSequenceVersion", function()
     assert_equal(GSE.GetActiveSequenceVersion("Test Seq"), 4)
   end)
 
+  it("keeps the upstream precedence between Raid and Timewalking", function()
+    sequenceWith({ Default = 1, Raid = 2, Timewalking = 3, MacroVersions = { [1] = {}, [2] = {}, [3] = {} } })
+    GSE.inRaid = true
+    GSE.inTimeWalking = true
+    assert_equal(GSE.GetActiveSequenceVersion("Test Seq"), 2, "a Timewalking raid uses its Raid version")
+    GSE.inRaid = false
+    assert_equal(GSE.GetActiveSequenceVersion("Test Seq"), 3, "with no Raid version, Timewalking is found")
+  end)
+
   it("ignores a context the sequence doesn't define", function()
     sequenceWith({ Default = 1, MacroVersions = { [1] = {} } })
     GSE.inRaid = true

@@ -250,10 +250,12 @@ function GSE.UpdateZoneFlags(instanceInfo)
     -- A Mythic Keystone dungeon is a scenario at difficulty 8.  Mythic+ is
     -- matched ahead of Mythic, so a sequence carrying both picks correctly.
     GSE.inMythicPlus = instanceType == "scenario" and difficulty == 8
-    -- Timewalking reports its own difficulty (24 dungeon, 33 raid) on either a
-    -- party or a raid instance; a Timewalking or a Chromie Time raid keeps its
-    -- Raid version.
-    GSE.inTimeWalking = (difficulty == 24 or difficulty == 33) and instanceType ~= "raid"
+    -- Timewalking reports its own difficulty (24 for the dungeons, 33 for the
+    -- raids) on a party, scenario or raid instance.  A Timewalking raid sets
+    -- this as well as inRaid; Statics.VersionContexts puts Raid first, so a
+    -- sequence carrying both uses its Raid version, and one with only a
+    -- Timewalking version still finds it.
+    GSE.inTimeWalking = difficulty == 24 or difficulty == 33
 
     -- The difficulty index only means something for the instance type it
     -- belongs to: a Mythic raid is difficulty 2 just as a Mythic dungeon is, so

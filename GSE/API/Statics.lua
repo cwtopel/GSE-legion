@@ -58,17 +58,17 @@ Statics.CleanStrings = {
 -- version display in the GUI, the verbose export format and version
 -- renumbering on delete - so the runtime and the GUI cannot drift apart.
 -- Add a context by adding a row here (plus the flag in API/Init.lua and the
--- detection in GSE:ZONE_CHANGED_NEW_AREA).
+-- detection in GSE.UpdateZoneFlags).
 Statics.VersionContexts = {
-  [1] = { key = "Arena",       flag = "inArena",       label = "Arena",       tip = "The version of this sequence to use in Arenas.  If this is not specified, GSE will look for a PVP version before the default." },
-  [2] = { key = "PVP",         flag = "PVPFlag",       label = "PVP",         tip = "The version of this sequence to use in Arenas, Battlegrounds and outdoor PvP." },
-  [3] = { key = "Raid",        flag = "inRaid",        label = "Raid",        tip = "The version of this sequence to use in Raids." },
-  [4] = { key = "Mythic",      flag = "inMythic",      label = "Mythic",      tip = "The version of this sequence to use in Mythic difficulty dungeons." },
-  [5] = { key = "MythicPlus",  flag = "inMythicPlus",  label = "Mythic+",     tip = "The version of this sequence to use in Mythic+ dungeons." },
-  [6] = { key = "Heroic",      flag = "inHeroic",      label = "Heroic",      tip = "The version of this sequence to use in Heroic difficulty dungeons." },
-  [7] = { key = "Dungeon",     flag = "inDungeon",     label = "Dungeon",     tip = "The version of this sequence to use in normal difficulty dungeons." },
-  [8] = { key = "Timewalking", flag = "inTimeWalking", label = "Timewalking", tip = "The version of this sequence to use in Timewalking dungeons and raids." },
-  [9] = { key = "Party",       flag = "inParty",       label = "Party",       tip = "The version of this sequence to use when in a group outside of a dungeon, raid or battleground." },
+  [1] = { key = "Arena",       flag = "inArena",       label = "Arena" },
+  [2] = { key = "PVP",         flag = "PVPFlag",       label = "PVP" },
+  [3] = { key = "Raid",        flag = "inRaid",        label = "Raid" },
+  [4] = { key = "Mythic",      flag = "inMythic",      label = "Mythic" },
+  [5] = { key = "MythicPlus",  flag = "inMythicPlus",  label = "Mythic+" },
+  [6] = { key = "Heroic",      flag = "inHeroic",      label = "Heroic" },
+  [7] = { key = "Dungeon",     flag = "inDungeon",     label = "Dungeon" },
+  [8] = { key = "Timewalking", flag = "inTimeWalking", label = "Timewalking" },
+  [9] = { key = "Party",       flag = "inParty",       label = "Party" },
 }
 
 Statics.StringReset =  "|r"
