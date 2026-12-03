@@ -140,13 +140,18 @@ function GSE.CleanMacroVersion(macroversion)
   return macroversion
 end
 
+--    Iterates to table.maxn rather than ipairs/# so a hole left by the editor
+--    (a cleared line stored as nil) doesn't stop the sweep partway through.
 function GSE.CleanStringsArray(tabl)
-  for k,v in ipairs(tabl) do
-    local tempval = GSE.CleanStrings(v)
-    if tempval == [[""]] then
-      tabl[k] = nil
-    else
-      tabl[k] = tempval
+  for k=1,table.maxn(tabl) do
+    local v = tabl[k]
+    if not GSE.isEmpty(v) then
+      local tempval = GSE.CleanStrings(v)
+      if GSE.isEmpty(tempval) then
+        tabl[k] = nil
+      else
+        tabl[k] = tempval
+      end
     end
   end
   return tabl
@@ -187,7 +192,13 @@ function GSE.StripControlandExtendedCodes( str )
     elseif str:byte(i) == 10 then -- leave line breaks unix style
       s = s .. str:sub(i,i)
     elseif str:byte(i) == 13 then -- leave line breaks windows style
-      s = s .. str:sub(i, str:byte(10))
+      -- Keep a carriage return as itself.  The previous form indexed the string
+      -- with the *value* of byte 10 (str:byte(10) is the byte at absolute
+      -- position 10 of the string, e.g. 97 for an "a"), so pasted CRLF text was
+      -- corrupted: "/cast Alpha\r\n/cast Beta" came back as
+      -- "/cast Alpha\r\n/cast Beta\n/cast Beta".  SplitMeIntolines removes the \r
+      -- itself.  Same fix upstream made in a0ea1839.
+      s = s .. str:sub(i,i)
     elseif str:byte(i) >= 128 then -- extended characters including accented characters for intenational languages
       s = s .. str:sub(i,i)
     else -- convert everything else to whitespace

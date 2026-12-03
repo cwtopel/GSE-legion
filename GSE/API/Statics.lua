@@ -26,32 +26,49 @@ Statics.CleanStrings = {
   [19] = [[""]],
   [20] = "/stopmacro [@playertarget, noexists]",
 
-  [30] = "/use 2",
-  [31] = "/use [combat] 11",
-  [32] = "/use [combat] 12",
-  [33] = "/use [combat] 13",
-  [34] = "/use [combat] 14",
-  [35] = "/use 11",
-  [36] = "/use 12",
-  [37] = "/use 13",
-  [38] = "/use 14",
-  [39] = "/Use [combat] 11",
-  [40] = "/Use [combat] 12",
-  [41] = "/Use [combat] 13",
-  [42] = "/Use [combat] 14",
-  [43] = "/use [combat]11",
-  [44] = "/use [combat]12",
-  [45] = "/use [combat]13",
-  [46] = "/use [combat]14",
-  [47] = "/use [combat]2",
-  [48] = "/use [combat] 2",
-  [49] = "/use [combat]5",
-  [50] = "/use [combat] 5",
-  [51] = "/use [combat]1",
-  [52] = "/use [combat] 1",
-  [53] = "/use 1",
-  [54] = "/use 5",
+  --- The 2.2.07 entries [30]-[54] stripped /use <slot> lines out of stored
+  -- sequences.  Retired here, as upstream retired them in 2.3.x, because they
+  -- destroyed what the author had written for those slots: a Shadow Item /
+  -- On Trinket Use line such as "/use 13" was blanked on the next sequence
+  -- update, and "/use <name>" was corrupted into "/use <name> 11" (the
+  -- unanchored "/use 1" pattern matches inside "/use 13").  GSE re-supplies the
+  -- equipment buttons at execution time from GSEOptions.useNN and the
+  -- per-version Trinket1/Trinket2/Ring2/Neck/Head/Belt/Ring1 checkboxes, and
+  -- GSE.PrepareKeyRelease now leaves a slot alone when the author wrote their
+  -- own /use for it - so nothing is lost by retiring these patterns.
+  --
+  -- [30] = "/use 2",           [31] = "/use [combat] 11",  [32] = "/use [combat] 12",
+  -- [33] = "/use [combat] 13", [34] = "/use [combat] 14",  [35] = "/use 11",
+  -- [36] = "/use 12",          [37] = "/use 13",           [38] = "/use 14",
+  -- [39] = "/Use [combat] 11", [40] = "/Use [combat] 12",  [41] = "/Use [combat] 13",
+  -- [42] = "/Use [combat] 14", [43] = "/use [combat]11",   [44] = "/use [combat]12",
+  -- [45] = "/use [combat]13",  [46] = "/use [combat]14",   [47] = "/use [combat]2",
+  -- [48] = "/use [combat] 2",  [49] = "/use [combat]5",    [50] = "/use [combat] 5",
+  -- [51] = "/use [combat]1",   [52] = "/use [combat] 1",   [53] = "/use 1",
+  -- [54] = "/use 5",
   [101] = "\n\n",
+}
+
+--- Context versions.  A sequence stores a version number per context
+-- (sequence.<key>); GSE.GetActiveSequenceVersion walks this list in priority
+-- order and the first entry whose GSE flag is set and which the sequence
+-- actually defines wins, falling back to sequence.Default.
+--
+-- The same list drives the Configuration tab dropdowns in the Editor, the
+-- version display in the GUI, the verbose export format and version
+-- renumbering on delete - so the runtime and the GUI cannot drift apart.
+-- Add a context by adding a row here (plus the flag in API/Init.lua and the
+-- detection in GSE:ZONE_CHANGED_NEW_AREA).
+Statics.VersionContexts = {
+  [1] = { key = "Arena",       flag = "inArena",       label = "Arena",       tip = "The version of this sequence to use in Arenas.  If this is not specified, GSE will look for a PVP version before the default." },
+  [2] = { key = "PVP",         flag = "PVPFlag",       label = "PVP",         tip = "The version of this sequence to use in Arenas, Battlegrounds and outdoor PvP." },
+  [3] = { key = "Raid",        flag = "inRaid",        label = "Raid",        tip = "The version of this sequence to use in Raids." },
+  [4] = { key = "Mythic",      flag = "inMythic",      label = "Mythic",      tip = "The version of this sequence to use in Mythic difficulty dungeons." },
+  [5] = { key = "MythicPlus",  flag = "inMythicPlus",  label = "Mythic+",     tip = "The version of this sequence to use in Mythic+ dungeons." },
+  [6] = { key = "Heroic",      flag = "inHeroic",      label = "Heroic",      tip = "The version of this sequence to use in Heroic difficulty dungeons." },
+  [7] = { key = "Dungeon",     flag = "inDungeon",     label = "Dungeon",     tip = "The version of this sequence to use in normal difficulty dungeons." },
+  [8] = { key = "Timewalking", flag = "inTimeWalking", label = "Timewalking", tip = "The version of this sequence to use in Timewalking dungeons and raids." },
+  [9] = { key = "Party",       flag = "inParty",       label = "Party",       tip = "The version of this sequence to use when in a group outside of a dungeon, raid or battleground." },
 }
 
 Statics.StringReset =  "|r"
