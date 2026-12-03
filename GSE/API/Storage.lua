@@ -8,7 +8,45 @@ local GNOME = "Storage"
 --- Delete a sequence starting with the macro and then the sequence from the library
 function GSE.DeleteSequence(classid, sequenceName)
   GSE.DeleteMacroStub(sequenceName)
-  GSELibrary[classid][sequenceName] = nil
+  if not GSE.isEmpty(GSELibrary[classid]) then
+    GSELibrary[classid][sequenceName] = nil
+  end
+end
+
+--- Reindexes a sequence's context version references around the removal of
+-- MacroVersions[version] (call it just before table.remove of that index).
+--
+-- A context that pointed at the removed version falls back to the Default
+-- after the Default itself has been reindexed; a context pointing above the
+-- removed version moves down one.  Anything at or below the removed version is
+-- left alone - the previous logic decremented unconditionally (so a context
+-- pointing at version 1 became version 0) and never reindexed Heroic, Dungeon
+-- or Party at all, leaving them aimed at the wrong version.
+--
+-- Returns the message strings for the contexts that fell back so the caller can
+-- report them in the GUI.
+function GSE.ShiftVersionReferences(sequence, version)
+  version = tonumber(version)
+  if not version or GSE.isEmpty(sequence) then
+    return {}
+  end
+  local messages = {}
+  sequence.Default = tonumber(sequence.Default) or 1
+  if sequence.Default > version then
+    sequence.Default = sequence.Default - 1
+  end
+  for _,ctx in ipairs(Statics.VersionContexts) do
+    local v = tonumber(sequence[ctx.key])
+    if v then
+      if v == version then
+        sequence[ctx.key] = sequence.Default
+        table.insert(messages, string.format(L["%s setting changed to Default."], ctx.label))
+      elseif v > version then
+        sequence[ctx.key] = v - 1
+      end
+    end
+  end
+  return messages
 end
 
 function GSE.CloneSequence(sequence, keepcomments)
@@ -163,30 +201,75 @@ end
 --- Return the Active Sequence Version for a Sequence.
 function GSE.GetActiveSequenceVersion(sequenceName)
   local classid = GSE.GetCurrentClassID()
-  if GSE.isEmpty(GSELibrary[GSE.GetCurrentClassID()][sequenceName]) then
+  if GSE.isEmpty(GSELibrary[classid]) or GSE.isEmpty(GSELibrary[classid][sequenceName]) then
     classid = 0
   end
+  if GSE.isEmpty(GSELibrary[classid]) or GSE.isEmpty(GSELibrary[classid][sequenceName]) then
+    -- The sequence is not in this class' library and not global either (a
+    -- sequence shown for another spec, or one deleted underneath a button).
+    -- Indexing it used to error out of the zone-change handler.
+    GSE.PrintDebugMessage("No sequence " .. tostring(sequenceName) .. " for class " .. classid, Statics.DebugModules["Storage"])
+    return 1
+  end
+  local sequence = GSELibrary[classid][sequenceName]
   -- Set to default or 1 if no default
   local vers = 1
-  if not GSE.isEmpty(GSELibrary[classid][sequenceName].Default) then
-    vers = GSELibrary[classid][sequenceName].Default
+  if not GSE.isEmpty(sequence.Default) then
+    vers = sequence.Default
   end
-  if not GSE.isEmpty(GSELibrary[classid][sequenceName].PVP) and GSE.PVPFlag then
-    vers = GSELibrary[classid][sequenceName].PVP
-  elseif not GSE.isEmpty(GSELibrary[classid][sequenceName].Raid) and GSE.inRaid then
-    vers = GSELibrary[classid][sequenceName].Raid
-  elseif not GSE.isEmpty(GSELibrary[classid][sequenceName].Mythic) and GSE.inMythic then
-    vers = GSELibrary[classid][sequenceName].Mythic
-  elseif not GSE.isEmpty(GSELibrary[classid][sequenceName].Dungeon) and GSE.inDungeon then
-    vers = GSELibrary[classid][sequenceName].Dungeon
-  elseif not GSE.isEmpty(GSELibrary[classid][sequenceName].Heroic) and GSE.inHeroic then
-    vers = GSELibrary[classid][sequenceName].Heroic
-  elseif not GSE.isEmpty(GSELibrary[classid][sequenceName].Party) and GSE.inParty then
-    vers = GSELibrary[classid][sequenceName].Party
+  for _,ctx in ipairs(Statics.VersionContexts) do
+    if GSE[ctx.flag] and not GSE.isEmpty(sequence[ctx.key]) then
+      vers = sequence[ctx.key]
+      break
+    end
   end
   return vers
 end
 
+--- Sets the instance-context flags the version contexts are matched against
+-- (see Statics.VersionContexts and GSE.GetActiveSequenceVersion).
+--
+-- Lives here rather than inline in the ZONE_CHANGED_NEW_AREA handler so it can
+-- be exercised without a running client.
+--
+-- instanceInfo carries instanceType (one of "none", "party", "raid", "scenario",
+-- "arena", "pvp"), difficulty (the difficulty index valid for that type: party 0
+-- normal / 1 heroic / 2 mythic; raid 0 raid finder / 1 normal / 2 heroic /
+-- 3 mythic / 4 event / 5 looking for raid / 6 challenge mode; scenario 0 normal
+-- / 1 heroic / 2 mythic / 3 time walking / 8 mythic+ / 17 looking for raid) and
+-- instanceID.
+function GSE.UpdateZoneFlags(instanceInfo)
+    local instanceType, difficulty, instanceID = instanceInfo.instanceType, instanceInfo.difficulty, instanceInfo.instanceID
+
+    GSE.inArena = instanceType == "arena"
+    -- PVPFlag drives both the PVP version and the PVP state colour, and keeps
+    -- arenas as well as battlegrounds (upstream 2.4.10 narrowed it to "pvp"
+    -- only, which lost the PVP version inside arenas).
+    GSE.PVPFlag = instanceType == "arena" or instanceType == "pvp"
+
+    -- A Mythic Keystone dungeon is a scenario at difficulty 8.  Mythic+ is
+    -- matched ahead of Mythic, so a sequence carrying both picks correctly.
+    GSE.inMythicPlus = instanceType == "scenario" and difficulty == 8
+    -- Timewalking reports its own difficulty (24 dungeon, 33 raid) on either a
+    -- party or a raid instance; a Timewalking or a Chromie Time raid keeps its
+    -- Raid version.
+    GSE.inTimeWalking = (difficulty == 24 or difficulty == 33) and instanceType ~= "raid"
+
+    -- The difficulty index only means something for the instance type it
+    -- belongs to: a Mythic raid is difficulty 2 just as a Mythic dungeon is, so
+    -- every test carries its own type check.
+    GSE.inMythic = instanceType == "party" and difficulty == 2
+    GSE.inHeroic = instanceType == "party" and difficulty == 1
+    GSE.inDungeon = instanceType == "party" and difficulty == 0
+    -- Raid Finder through Mythic plus challenge mode; 33 is a Timewalking or
+    -- Chromie Time raid, which keeps its Raid version.
+    GSE.inRaid = instanceType == "raid" and (difficulty == 0 or difficulty == 1 or difficulty == 2 or difficulty == 3 or difficulty == 6 or difficulty == 33)
+    GSE.inScenario = instanceType == "scenario"
+
+    GSE.inInstanceID = instanceID
+
+    return instanceInfo
+end
 
 --- Add a macro for a sequence amd register it in the list of known sequences
 function GSE.CreateMacroIcon(sequenceName, icon, forceglobalstub)
@@ -210,18 +293,24 @@ end
 --- Load a serialised Sequence
 function GSE.ImportSerialisedSequence(importstring, createicon)
   local decompresssuccess, actiontable = GSE.DecodeMessage(importstring)
-  GSE.PrintDebugMessage (string.format("Decomsuccess: %s  tablerows: %s   type cell1 %s cell2 %s" , tostring(decompresssuccess), table.getn(actiontable), type(actiontable[1]), type(actiontable[2])), Statics.SourceTransmission)
-  if (decompresssuccess) and (table.getn(actiontable) == 2) and (type(actiontable[1]) == "string") and (type(actiontable[2]) == "table") then
-    GSE.AddSequenceToCollection(actiontable[1], actiontable[2])
-    if createicon then
-      GSE.CheckMacroCreated(actiontable[1], true)
-    end
-  else
+  -- A GSE payload decodes to the pair { sequenceName, sequence }.
+  -- GSE.DecodeMessage returns nothing at all when the string isn't a GSE
+  -- payload, so every shape check below has to happen before the table.getn()
+  -- that used to throw on the way to the "Unable to interpret sequence"
+  -- message.
+  if not decompresssuccess or type(actiontable) ~= "table" or table.getn(actiontable) ~= 2
+     or type(actiontable[1]) ~= "string" or type(actiontable[2]) ~= "table" then
     GSE.Print(L["Unable to interpret sequence."] , GNOME)
-    decompresssuccess = false
+    return false
   end
 
-  return decompresssuccess
+  GSE.PrintDebugMessage (string.format("Decomsuccess: %s  tablerows: %s   type cell1 %s cell2 %s" , tostring(decompresssuccess), table.getn(actiontable), type(actiontable[1]), type(actiontable[2])), Statics.SourceTransmission)
+  GSE.AddSequenceToCollection(actiontable[1], actiontable[2])
+  if createicon then
+    GSE.CheckMacroCreated(actiontable[1], true)
+  end
+
+  return true
 end
 
 --- Load a GSE Sequence Collection from a String
@@ -270,8 +359,14 @@ end
 
 function GSE.ReloadSequences()
   GSE.PrintDebugMessage("Reloading Sequences")
+  if GSE.isEmpty(GSELibrary[GSE.GetCurrentClassID()]) then
+    GSELibrary[GSE.GetCurrentClassID()] = {}
+  end
   for name, sequence in pairs(GSELibrary[GSE.GetCurrentClassID()]) do
-    GSE.UpdateSequence(name, sequence.MacroVersions[GSE.GetActiveSequenceVersion(name)])
+    local macroversion = sequence.MacroVersions[GSE.GetActiveSequenceVersion(name)]
+    if not GSE.isEmpty(macroversion) then
+      GSE.UpdateSequence(name, macroversion)
+    end
   end
   if GSEOptions.CreateGlobalButtons then
     if not GSE.isEmpty(GSELibrary[0]) then
@@ -300,7 +395,7 @@ function GSE.IsLoopSequence(sequence)
     end
   end
   if not GSE.isEmpty(sequence.PostMacro) then
-    if type(sequence.Postmacro) == "table" then
+    if type(sequence.PostMacro) == "table" then
       if table.getn(sequence.PostMacro) > 0 then
         loopcheck = true
         GSE.PrintDebugMessage("Setting Loop Check True due to PreMacro", "Storage")
@@ -329,20 +424,10 @@ function GSE.ExportSequence(sequence, sequenceName, compact)
       sequencemeta = sequencemeta .. "  Help = [[" .. GSEOptions.INDENT .. sequence.Help .. Statics.StringReset .. "]],\n"
     end
     sequencemeta = sequencemeta .. "  Default=" ..sequence.Default .. ",\n"
-    if not GSE.isEmpty(sequence.Raid) then
-      sequencemeta = sequencemeta .. "  Raid=" ..sequence.Raid .. ",\n"
-    end
-    if not GSE.isEmpty(sequence.PVP) then
-      sequencemeta = sequencemeta .. "  PVP=" ..sequence.PVP .. ",\n"
-    end
-    if not GSE.isEmpty(sequence.Dungeon) then
-      sequencemeta = sequencemeta .. "  Dungeon=" ..sequence.Dungeon .. ",\n"
-    end
-    if not GSE.isEmpty(sequence.Heroic) then
-      sequencemeta = sequencemeta .. "  Heroic=" ..sequence.Heroic .. ",\n"
-    end
-    if not GSE.isEmpty(sequence.Mythic) then
-      sequencemeta = sequencemeta .. "  Mythic=" ..sequence.Mythic .. ",\n"
+    for _,ctx in ipairs(Statics.VersionContexts) do
+      if not GSE.isEmpty(sequence[ctx.key]) then
+        sequencemeta = sequencemeta .. "  " .. ctx.key .. "=" .. sequence[ctx.key] .. ",\n"
+      end
     end
     local macroversions = "  MacroVersions = {\n"
     for k,v in pairs(sequence.MacroVersions) do
@@ -903,6 +988,10 @@ function GSE.GetMacroIcon(classid, sequenceIndex)
     return GSEOptions.DefaultDisabledMacroIcon
   end
 
+  if GSE.isEmpty(GSELibrary[classid]) or GSE.isEmpty(GSELibrary[classid][sequenceIndex]) then
+    GSE.PrintDebugMessage("No Sequence found for " .. tostring(sequenceIndex) .. " for class " .. tostring(classid), GNOME)
+    return GSEOptions.DefaultDisabledMacroIcon
+  end
   local sequence = GSELibrary[classid][sequenceIndex]
   if GSE.isEmpty(sequence.Icon) and GSE.isEmpty(iconid) then
     GSE.PrintDebugMessage("SequenceSpecID: " .. sequence.SpecID, GNOME)
@@ -1045,6 +1134,36 @@ function GSE.PrepareKeyPress(sequence)
   return tab
 end
 
+--- Returns true when the sequence already contains a user authored /use for
+-- the given inventory slot, in either KeyPress or KeyRelease.
+--
+-- GSE appends the equipment-button lines itself, so an author who wrote their
+-- own "/use 13" (a Shadow Item, an On Trinket Use line, a trinket rotated by
+-- hand) would otherwise get that trinket used twice per pass.
+function GSE.HasUserUseForSlot(sequence, slot)
+  slot = tonumber(slot)
+  if not slot then return false end
+  for _,keyname in ipairs({"KeyPress", "KeyRelease"}) do
+    local lines = sequence[keyname]
+    if type(lines) == "table" then
+      for _,line in ipairs(lines) do
+        if type(line) == "string" then
+          local cmd, args = line:match("^%s*/([%a_]+)%s+([^%s].*)$")
+          if cmd and string.lower(cmd) == "use" then
+            -- drop a conditional prefix: /use [combat] 13 -> 13
+            local target = args:match("^%[.*%]%s*(.*)$") or args
+            local last = target:match("(%d+)%s*$")
+            if last and tonumber(last) == slot then
+              return true
+            end
+          end
+        end
+      end
+    end
+  end
+  return false
+end
+
 function GSE.PrepareKeyRelease(sequence)
   local tab = {}
   if GSEOptions.requireTarget then
@@ -1056,25 +1175,28 @@ function GSE.PrepareKeyRelease(sequence)
       table.insert(tab, v)
     end
   end
-  if sequence.Ring1 or (sequence.Ring1 == nil and GSEOptions.use11) then
+  -- An explicit per-version checkbox (true or false) always wins; when the
+  -- version is silent the GSEOptions.useNN default applies.  A slot the author
+  -- wrote a /use for themselves is left to them.
+  if (sequence.Ring1 or (sequence.Ring1 == nil and GSEOptions.use11)) and not GSE.HasUserUseForSlot(sequence, 11) then
     table.insert(tab, "/use [combat] 11")
   end
-  if sequence.Ring2 or (sequence.Ring2 == nil and GSEOptions.use12) then
+  if (sequence.Ring2 or (sequence.Ring2 == nil and GSEOptions.use12)) and not GSE.HasUserUseForSlot(sequence, 12) then
     table.insert(tab, "/use [combat] 12")
   end
-  if sequence.Trinket1 or (sequence.Trinket1 == nil and GSEOptions.use13) then
+  if (sequence.Trinket1 or (sequence.Trinket1 == nil and GSEOptions.use13)) and not GSE.HasUserUseForSlot(sequence, 13) then
     table.insert(tab, "/use [combat] 13")
   end
-  if sequence.Trinket2 or (sequence.Trinket2 == nil and GSEOptions.use14) then
+  if (sequence.Trinket2 or (sequence.Trinket2 == nil and GSEOptions.use14)) and not GSE.HasUserUseForSlot(sequence, 14) then
     table.insert(tab, "/use [combat] 14")
   end
-  if sequence.Neck or (sequence.Neck == nil and GSEOptions.use2) then
+  if (sequence.Neck or (sequence.Neck == nil and GSEOptions.use2)) and not GSE.HasUserUseForSlot(sequence, 2) then
     table.insert(tab, "/use [combat] 2")
   end
-  if sequence.Head or (sequence.Head == nil and GSEOptions.use1) then
+  if (sequence.Head or (sequence.Head == nil and GSEOptions.use1)) and not GSE.HasUserUseForSlot(sequence, 1) then
     table.insert(tab, "/use [combat] 1")
   end
-  if sequence.Belt or (sequence.Belt == nil and GSEOptions.use6) then
+  if (sequence.Belt or (sequence.Belt == nil and GSEOptions.use6)) and not GSE.HasUserUseForSlot(sequence, 6) then
     table.insert(tab, "/use [combat] 6")
   end
   if GSEOptions.hideSoundErrors then
@@ -1136,6 +1258,11 @@ function GSE.GetMacroResetImplementation()
       flagactive = true
       if string.find(k, "Button") then
         table.insert(activemods, "GetMouseButtonClicked() == \"".. k .. "\"")
+      elseif k == "AnyMod" then
+        -- IsAnyModKeyDown() does not exist; the generated line used to throw in
+        -- the secure snippet, which silently broke every button of the
+        -- sequence.  IsModifierKeyDown() is the equivalent.
+        table.insert (activemods, "IsModifierKeyDown() == true")
       else
         table.insert (activemods, "Is" .. k .. "KeyDown() == true" )
       end
@@ -1167,11 +1294,28 @@ function GSE.CheckSequence(sequence)
   end
 end
 
+--- Toggles whether sequences require a target to fire.
+-- The same toggle is available in the options panel as "Require Target to use";
+-- this exists so it can be flipped with /gs target, e.g. in a macro aimed at
+-- the option itself.
+function GSE.ToggleTargetProtection()
+  GSEOptions.requireTarget = not GSEOptions.requireTarget
+  GSE.ReloadSequences()
+  if GSEOptions.requireTarget then
+    GSE.Print(L["Target Protection on.  Sequences will require a target before they will fire."], GNOME)
+  else
+    GSE.Print(L["Target Protection off.  Sequences will fire without a target."], GNOME)
+  end
+end
+
 --- This function scans all macros in the library and reports on corrupt macros.
 function GSE.ScanMacrosForErrors()
-  for classlibid,classlib in ipairs(GSELibrary) do
+  -- GSELibrary is keyed by classid (which includes 0 for global), so ipairs
+  -- found nothing and the scan reported success without looking at a single
+  -- macro.  MacroVersions is the array, not the sequence itself.
+  for classlibid,classlib in pairs(GSELibrary) do
     for seqname, seq in pairs(classlib) do
-      for macroversionid, macroversion in ipairs(seq) do
+      for macroversionid, macroversion in ipairs(seq.MacroVersions) do
         local status, error = pcall(GSE.CheckSequence, macroversion)
         if not status then
           GSE.Print(string.format(L["Error found in version %i of %s."], macroversionid, seqname), "Error")
