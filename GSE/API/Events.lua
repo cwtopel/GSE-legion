@@ -55,7 +55,7 @@ end
 function GSE:ZONE_CHANGED_NEW_AREA()
   local name, type, difficulty, difficultyName, maxPlayers, playerDifficulty, isDynamicInstance, mapID, instanceGroupSize = GetInstanceInfo()
 
-  GSE.UpdateZoneFlags({ instanceType = type, difficulty = difficulty, instanceID = instanceID })
+  GSE.UpdateZoneFlags({ instanceType = type, difficulty = difficulty })
   -- inParty stays "in a group" here rather than "in a normal dungeon": the
   -- Party version is what people tag for any grouped content, raids included.
   if IsInGroup() then
@@ -64,8 +64,8 @@ function GSE:ZONE_CHANGED_NEW_AREA()
     GSE.inParty = false
   end
 
-  GSE.PrintDebugMessage(string.format("Zone: %s Type: %s Difficulty: %s InstanceID: %s  PVP %s Arena %s Raid %s Mythic %s Mythic+ %s Heroic %s Dungeon %s Party %s Timewalking %s",
-    name, type, difficulty, instanceID,
+  GSE.PrintDebugMessage(string.format("Zone: %s Type: %s Difficulty: %s (%s)  PVP %s Arena %s Raid %s Mythic %s Mythic+ %s Heroic %s Dungeon %s Party %s Timewalking %s",
+    name, type, difficulty, tostring(difficultyName),
     tostring(GSE.PVPFlag), tostring(GSE.inArena), tostring(GSE.inRaid), tostring(GSE.inMythic), tostring(GSE.inMythicPlus),
     tostring(GSE.inHeroic), tostring(GSE.inDungeon), tostring(GSE.inParty), tostring(GSE.inTimeWalking)), Statics.DebugModules["API"])
 

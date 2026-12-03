@@ -232,14 +232,23 @@ end
 -- Lives here rather than inline in the ZONE_CHANGED_NEW_AREA handler so it can
 -- be exercised without a running client.
 --
--- instanceInfo carries instanceType (one of "none", "party", "raid", "scenario",
--- "arena", "pvp"), difficulty (the difficulty index valid for that type: party 0
--- normal / 1 heroic / 2 mythic; raid 0 raid finder / 1 normal / 2 heroic /
--- 3 mythic / 4 event / 5 looking for raid / 6 challenge mode; scenario 0 normal
--- / 1 heroic / 2 mythic / 3 time walking / 8 mythic+ / 17 looking for raid) and
--- instanceID.
+-- instanceInfo carries instanceType (one of "none", "party", "raid",
+-- "scenario", "arena", "pvp") and difficulty, the difficulty index that is
+-- valid for that type.  On this client a 5-player instance reports 1 normal,
+-- 2 Heroic, 23 Mythic and 8 for a keystone run; Timewalking reports 24 for the
+-- dungeons and 33 for the raids.  Raids are matched on their instance type
+-- alone.  If a flag ever reads wrong in game, the API debug output prints the
+-- raw type and difficulty straight after this runs.
 function GSE.UpdateZoneFlags(instanceInfo)
-    local instanceType, difficulty, instanceID = instanceInfo.instanceType, instanceInfo.difficulty, instanceInfo.instanceID
+    local instanceType, difficulty = instanceInfo.instanceType, instanceInfo.difficulty
+    -- The difficulty index only means something for the kind of instance it
+    -- belongs to, and the 5-player numbers below are the ones this client
+    -- reports: normal 1, Heroic 2, Mythic 23, Mythic+ 8, Timewalking 24 for
+    -- the dungeons and 33 for the raids (GSE_2.4.10 agrees, and so does the
+    -- code this fork was based on).  The modern client's 0/1/2 scheme reads as
+    -- an off-by-one here, so it must not be copied across.  The index is only
+    -- read for 5-player types, which keeps a raid's difficulty out of it.
+    local fiveMan = instanceType == "party" or instanceType == "scenario"
 
     GSE.inArena = instanceType == "arena"
     -- PVPFlag drives both the PVP version and the PVP state colour, and keeps
@@ -247,28 +256,16 @@ function GSE.UpdateZoneFlags(instanceInfo)
     -- only, which lost the PVP version inside arenas).
     GSE.PVPFlag = instanceType == "arena" or instanceType == "pvp"
 
-    -- A Mythic Keystone dungeon is a scenario at difficulty 8.  Mythic+ is
-    -- matched ahead of Mythic, so a sequence carrying both picks correctly.
-    GSE.inMythicPlus = instanceType == "scenario" and difficulty == 8
-    -- Timewalking reports its own difficulty (24 for the dungeons, 33 for the
-    -- raids) on a party, scenario or raid instance.  A Timewalking raid sets
-    -- this as well as inRaid; Statics.VersionContexts puts Raid first, so a
-    -- sequence carrying both uses its Raid version, and one with only a
-    -- Timewalking version still finds it.
+    GSE.inMythicPlus = fiveMan and difficulty == 8
+    -- A Timewalking raid sets this as well as inRaid; Statics.VersionContexts
+    -- puts Raid first, so a sequence carrying both uses its Raid version, and
+    -- one with only a Timewalking version still finds it.
     GSE.inTimeWalking = difficulty == 24 or difficulty == 33
 
-    -- The difficulty index only means something for the instance type it
-    -- belongs to: a Mythic raid is difficulty 2 just as a Mythic dungeon is, so
-    -- every test carries its own type check.
-    GSE.inMythic = instanceType == "party" and difficulty == 2
-    GSE.inHeroic = instanceType == "party" and difficulty == 1
-    GSE.inDungeon = instanceType == "party" and difficulty == 0
-    -- Raid Finder through Mythic plus challenge mode; 33 is a Timewalking or
-    -- Chromie Time raid, which keeps its Raid version.
-    GSE.inRaid = instanceType == "raid" and (difficulty == 0 or difficulty == 1 or difficulty == 2 or difficulty == 3 or difficulty == 6 or difficulty == 33)
-    GSE.inScenario = instanceType == "scenario"
-
-    GSE.inInstanceID = instanceID
+    GSE.inMythic = fiveMan and difficulty == 23
+    GSE.inHeroic = fiveMan and difficulty == 2
+    GSE.inDungeon = fiveMan and difficulty == 1
+    GSE.inRaid = instanceType == "raid"
 
     return instanceInfo
 end
