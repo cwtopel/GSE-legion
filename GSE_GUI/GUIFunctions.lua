@@ -1,5 +1,6 @@
 local GSE = GSE
 local L = GSE.L
+local Statics = GSE.Static
 
 --- This function pops up a confirmation dialog.
 function GSE.GUIDeleteSequence(currentSeq, iconWidget)
@@ -67,12 +68,11 @@ function GSE.GUILoadEditor(key, incomingframe, recordedstring)
   GSE.GUIEditFrame.Sequence = sequence
   GSE.GUIEditFrame.ClassID = classid
   GSE.GUIEditFrame.Default = sequence.Default
-  GSE.GUIEditFrame.PVP = sequence.PVP or sequence.Default
-  GSE.GUIEditFrame.Mythic = sequence.Mythic or sequence.Default
-  GSE.GUIEditFrame.Raid = sequence.Raid or sequence.Default
-  GSE.GUIEditFrame.Dungeon = sequence.Dungeon or sequence.Default
-  GSE.GUIEditFrame.Heroic = sequence.Heroic or sequence.Default
-  GSE.GUIEditFrame.Party = sequence.Party or sequence.Default
+  -- Show the Default version in any context dropdown the sequence doesn't
+  -- override.  Driven by Statics.VersionContexts so new contexts appear.
+  for _,ctx in ipairs(Statics.VersionContexts) do
+    GSE.GUIEditFrame[ctx.key] = sequence[ctx.key] or sequence.Default
+  end
   GSE.GUIEditorPerformLayout(GSE.GUIEditFrame)
   GSE.GUIEditFrame.ContentContainer:SelectTab("config")
   incomingframe:Hide()

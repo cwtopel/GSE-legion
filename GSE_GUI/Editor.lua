@@ -22,12 +22,12 @@ editframe.Sequence = {}
 editframe.Sequence.MacroVersions = {}
 editframe.SequenceName = ""
 editframe.Default = 1
-editframe.Raid = 1
-editframe.PVP = 1
-editframe.Mythic = 1
-editframe.Dungeon = 1
-editframe.Heroic = 1
-editframe.Party = 1
+-- The version currently shown for each context (see Statics.VersionContexts);
+-- GSE.GUIUpdateSequenceDefinition refreshes these from the sequence being
+-- edited.  Generated from the shared list so every context has a value.
+for _,ctx in ipairs(Statics.VersionContexts) do
+  editframe[ctx.key] = 1
+end
 editframe.ClassID = classid
 editframe.save = false
 editframe.SelectedTab = "group"
@@ -281,146 +281,77 @@ function GSE:GUIDrawMetadataEditor(container)
 
   contentcontainer:AddChild(helpgroup1)
 
-  local defgroup1 = AceGUI:Create("SimpleGroup")
-  defgroup1:SetLayout("Flow")
-  defgroup1:SetWidth(editframe.Width - 100)
+  -- One dropdown for the Default version plus one per context in
+  -- Statics.VersionContexts, laid out two per row.  Generating the block from
+  -- the shared list is what makes the Arena, Mythic+ and Timewalking contexts
+  -- available here - and keeps the labels, the sequence keys and the runtime
+  -- precedence in one place instead of nine hand written copies.
+  local versionrows = {}
+  local function versionrow(n)
+    if not versionrows[n] then
+      local row = AceGUI:Create("SimpleGroup")
+      row:SetLayout("Flow")
+      row:SetWidth(editframe.Width - 100)
+      versionrows[n] = row
+    end
+    return versionrows[n]
+  end
+  local function versionspacer(row)
+    local spacerlabel = AceGUI:Create("Label")
+    spacerlabel:SetWidth(100)
+    row:AddChild(spacerlabel)
+  end
 
+  local rownumber = 1
+  local row = versionrow(rownumber)
 
   local defaultdropdown = AceGUI:Create("Dropdown")
   defaultdropdown:SetLabel(L["Default Version"])
   defaultdropdown:SetWidth(250)
   defaultdropdown:SetList(GSE.GetVersionList())
   defaultdropdown:SetValue(tostring(editframe.Default))
-  defgroup1:AddChild(defaultdropdown)
+  row:AddChild(defaultdropdown)
   defaultdropdown:SetCallback("OnValueChanged", function (obj,event,key)
     editframe.Sequence.Default = tonumber(key)
     editframe.Default = tonumber(key)
   end)
 
-  local spacerlabel4 = AceGUI:Create("Label")
-  spacerlabel4:SetWidth(100)
-  defgroup1:AddChild(spacerlabel4)
+  local function contextdropdown(row, ctx)
+    local dropdown = AceGUI:Create("Dropdown")
+    dropdown:SetLabel(L[ctx.label])
+    dropdown:SetWidth(250)
+    dropdown:SetList(GSE.GetVersionList())
+    dropdown:SetValue(tostring(editframe[ctx.key]))
+    row:AddChild(dropdown)
+    dropdown:SetCallback("OnValueChanged", function (obj,event,key)
+      if editframe.Sequence.Default == tonumber(key) then
+        -- Picking the Default version means "no override for this context".
+        editframe.Sequence[ctx.key] = nil
+        editframe[ctx.key] = editframe.Sequence.Default
+      else
+        editframe.Sequence[ctx.key] = tonumber(key)
+        editframe[ctx.key] = tonumber(key)
+      end
+    end)
+  end
 
-  local raiddropdown = AceGUI:Create("Dropdown")
-  raiddropdown:SetLabel(L["Raid"])
-  raiddropdown:SetWidth(250)
-  raiddropdown:SetList(GSE.GetVersionList())
-  raiddropdown:SetValue(tostring(editframe.Raid))
-  defgroup1:AddChild(raiddropdown)
-  raiddropdown:SetCallback("OnValueChanged", function (obj,event,key)
-    if editframe.Sequence.Default == tonumber(key) then
-      editframe.Sequence.Raid = nil
+  -- slotsused counts widgets placed so far; every second widget starts a new
+  -- row (the spacer in the middle keeps the dropdowns from butting together).
+  local slotsused = 1
+  for _,ctx in ipairs(Statics.VersionContexts) do
+    if slotsused % 2 == 1 then
+      versionspacer(row)
     else
-      editframe.Sequence.Raid = tonumber(key)
-      editframe.Raid = tonumber(key)
+      rownumber = rownumber + 1
+      row = versionrow(rownumber)
     end
-  end)
+    contextdropdown(row, ctx)
+    slotsused = slotsused + 1
+  end
 
-  contentcontainer:AddChild(defgroup1)
-
-  local defgroup2 = AceGUI:Create("SimpleGroup")
-  defgroup2:SetLayout("Flow")
-  defgroup2:SetWidth(editframe.Width - 100)
-
-  local mythicdropdown = AceGUI:Create("Dropdown")
-  mythicdropdown:SetLabel(L["Mythic"])
-  mythicdropdown:SetWidth(250)
-  mythicdropdown:SetList(GSE.GetVersionList())
-  mythicdropdown:SetValue(tostring(editframe.Mythic))
-  mythicdropdown:SetCallback("OnValueChanged", function (obj,event,key)
-    if editframe.Sequence.Default == tonumber(key) then
-      editframe.Sequence.Mythic = nil
-    else
-      editframe.Sequence.Mythic = tonumber(key)
-      editframe.Mythic = tonumber(key)
-    end
-  end)
-  defgroup2:AddChild(mythicdropdown)
-
-  local spacerlabel5 = AceGUI:Create("Label")
-  spacerlabel5:SetWidth(100)
-  defgroup2:AddChild(spacerlabel5)
-
-  local pvpdropdown = AceGUI:Create("Dropdown")
-  pvpdropdown:SetLabel(L["PVP"])
-  pvpdropdown:SetWidth(250)
-  pvpdropdown:SetList(GSE.GetVersionList())
-  pvpdropdown:SetValue(tostring(editframe.PVP))
-  defgroup2:AddChild(pvpdropdown)
-  contentcontainer:AddChild(defgroup2)
-
-  pvpdropdown:SetCallback("OnValueChanged", function (obj,event,key)
-    if editframe.Sequence.Default == tonumber(key) then
-      editframe.Sequence.PVP = nil
-    else
-      editframe.Sequence.PVP = tonumber(key)
-      editframe.PVP = tonumber(key)
-    end
-  end)
-
-  local defgroup3 = AceGUI:Create("SimpleGroup")
-  defgroup3:SetLayout("Flow")
-  defgroup3:SetWidth(editframe.Width - 100)
-
-
-  local dungeondropdown = AceGUI:Create("Dropdown")
-  dungeondropdown:SetLabel(L["Dungeon"])
-  dungeondropdown:SetWidth(250)
-  dungeondropdown:SetList(GSE.GetVersionList())
-  dungeondropdown:SetValue(tostring(editframe.Dungeon))
-  defgroup3:AddChild(dungeondropdown)
-  dungeondropdown:SetCallback("OnValueChanged", function (obj,event,key)
-    if editframe.Sequence.Default == tonumber(key) then
-      editframe.Sequence.Dungeon = nil
-    else
-      editframe.Sequence.Dungeon = tonumber(key)
-      editframe.Dungeon = tonumber(key)
-    end
-  end)
-
-  local spacerlabel6 = AceGUI:Create("Label")
-  spacerlabel6:SetWidth(100)
-  defgroup3:AddChild(spacerlabel6)
-
-  local heroicdropdown = AceGUI:Create("Dropdown")
-  heroicdropdown:SetLabel(L["Heroic"])
-  heroicdropdown:SetWidth(250)
-  heroicdropdown:SetList(GSE.GetVersionList())
-  heroicdropdown:SetValue(tostring(editframe.Heroic))
-  defgroup3:AddChild(heroicdropdown)
-  heroicdropdown:SetCallback("OnValueChanged", function (obj,event,key)
-    if editframe.Sequence.Default == tonumber(key) then
-      editframe.Sequence.Heroic = nil
-    else
-      editframe.Sequence.Heroic = tonumber(key)
-      editframe.Heroic = tonumber(key)
-    end
-  end)
-
-  local defgroup4 = AceGUI:Create("SimpleGroup")
-  defgroup4:SetLayout("Flow")
-  defgroup4:SetWidth(editframe.Width - 100)
-
-  local partydropdown = AceGUI:Create("Dropdown")
-  partydropdown:SetLabel(L["Party"])
-  partydropdown:SetWidth(250)
-  partydropdown:SetList(GSE.GetVersionList())
-  partydropdown:SetValue(tostring(editframe.Party))
-  defgroup4:AddChild(partydropdown)
-  partydropdown:SetCallback("OnValueChanged", function (obj,event,key)
-    if editframe.Sequence.Default == tonumber(key) then
-      editframe.Sequence.Party = nil
-    else
-      editframe.Sequence.Party = tonumber(key)
-      editframe.Party = tonumber(key)
-    end
-  end)
-
-  local spacerlabel7 = AceGUI:Create("Label")
-  spacerlabel7:SetWidth(100)
-  defgroup4:AddChild(spacerlabel7)
-  contentcontainer:AddChild(defgroup3)
-  contentcontainer:AddChild(defgroup4)
+  for n = 1, rownumber do
+    contentcontainer:AddChild(versionrow(n))
+  end
   container:AddChild(scrollcontainer)
 end
 
@@ -756,45 +687,10 @@ function GSE.GUIDeleteVersion(version)
     return
   end
   local printtext = L["Macro Version %d deleted."]
-  if sequence.PVP == version then
-    sequence.PVP = sequence.Default
-    printtext = printtext .. " " .. L["PVP setting changed to Default."]
-  end
-  if sequence.Raid == version then
-    sequence.Raid = sequence.Default
-    printtext = printtext .. " " .. L["Raid setting changed to Default."]
-  end
-  if sequence.Mythic == version then
-    sequence.Mythic = sequence.Default
-    printtext = printtext .. " " .. L["Mythic setting changed to Default."]
-  end
-  if sequence.Heroic == version then
-    sequence.Heroic = sequence.Default
-    printtext = printtext .. " " .. L["Heroic setting changed to Default."]
-  end
-  if sequence.Dungeon == version then
-    sequence.Dungeon = sequence.Default
-    printtext = printtext .. " " .. L["Dungeon setting changed to Default."]
-  end
-  if sequence.Party == version then
-    sequence.Party = sequence.Default
-    printtext = printtext .. " " .. L["Party setting changed to Default."]
-  end
-
-  if sequence.Default > 1 then
-    sequence.Default = tonumber(sequence.Default) - 1
-  else
-    sequence.Default = 1
-  end
-
-  if not GSE.isEmpty(sequence.PVP) then
-    sequence.PVP = tonumber(sequence.PVP) - 1
-  end
-  if not GSE.isEmpty(sequence.Raid) then
-    sequence.Raid = tonumber(sequence.Raid) - 1
-  end
-  if not GSE.isEmpty(sequence.Mythic) then
-    sequence.Mythic = tonumber(sequence.Mythic) - 1
+  -- GSE.ShiftVersionReferences reindexes Default and every context version so
+  -- that they still point at the same MacroVersions entry after the removal.
+  for _,message in ipairs(GSE.ShiftVersionReferences(sequence, version)) do
+    printtext = printtext .. " " .. message
   end
   table.remove(sequence.MacroVersions, version)
   printtext = printtext .. " " .. L["This change will not come into effect until you save this macro."]

@@ -85,6 +85,9 @@ function GSE.GUIImportSequence()
     end
     local success, message = GSE.ImportSequence(importstring, legacy, importframe.AutoCreateIcon)
     if success then
+      -- Clear the box so the next import doesn't start with the last one still
+      -- sitting in it (and can't be imported twice by accident).
+      importsequencebox:SetText("")
       StaticPopup_Show ("GSE-MacroImportSuccess")
       GSE.GUIImportFrame:Hide()
       local event = {}
@@ -97,6 +100,7 @@ function GSE.GUIImportSequence()
     -- either a compressed import or a failed copy
     local success = GSE.ImportSerialisedSequence(importstring, importframe.AutoCreateIcon)
     if success then
+      importsequencebox:SetText("")
       StaticPopup_Show ("GSE-MacroImportSuccess")
       GSE.GUIImportFrame:Hide()
       local event = {}

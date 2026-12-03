@@ -65,6 +65,7 @@ function GSE.GUICreateSequencePanels(frame, container, key)
   local sequencename = elements[2]
   local fontName, fontHeight, fontFlags = GameFontNormal:GetFont()
   local font = GameFontNormal:GetFontObject()
+  local fontlarge = GameFontNormalLarge:GetFontObject()
   local origjustifyV = font:GetJustifyV()
   font:SetJustifyV("BOTTOM")
 
@@ -80,9 +81,13 @@ function GSE.GUICreateSequencePanels(frame, container, key)
     end
   end)
 
+  -- Workaround for the Ace3 "vanishing label" bug (#426): setting the font on
+  -- a fresh Label with SetFont leaves the widget with no text extent until it
+  -- is resized, so the sequence name is invisible in the panel.  Handing it a
+  -- ready made font object instead keeps it sized.
   local label = AceGUI:Create("Label")
   label:SetText(sequencename)
-  label:SetFont(fontName, fontHeight + 4 , fontFlags)
+  label:SetFontObject(fontlarge)
   label:SetColor(GSE.GUIGetColour(GSEOptions.KEYWORD))
   selpanel:AddChild(label)
 
