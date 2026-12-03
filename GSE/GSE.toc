@@ -2,7 +2,7 @@
 ## Title: |cffff0000GSE2:|r |cFF00D1FFGnome Sequencer Enhanced|r
 ## Notes: Allows you to execute a sequence of macros without stopping on unusable spells.
 ## Author: TimothyLuke
-## Version: 2207
+## Version: 2208
 ## SavedVariables: GSEOptions GSELibrary
 ## OptionalDeps: WeakAuras
 
@@ -33,6 +33,7 @@ Localization\ModL_zhTW.lua
 API\Init.lua
 API\Statics.lua
 API\InitialOptions.lua
+API\OneOffEvents.lua
 
 # Spells Language Strings
 Localization\enUS.lua
