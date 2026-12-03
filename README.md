@@ -49,7 +49,10 @@ New / rebuilt:
   **Arena**, **Mythic+** and **Timewalking**.  Detection uses the difficulty
   numbers this client reports (5-player 1 normal / 2 Heroic / 23 Mythic, 8 for a
   keystone run, 24 and 33 for Timewalking dungeons and raids) - upstream master's
-  modern 0/1/2 scheme is an off-by-one on 7.3.5 and is not used.
+  modern 0/1/2 scheme is an off-by-one on 7.3.5 and is not used.  A version that
+  exists only for a context whose flag isn't set still acts as a fallback, so a
+  sequence carrying only Raid and Default versions keeps working in the new
+  contexts.
 * `/gs target` toggles target-required protection (sequence `requireTarget`)
   without opening the editor.
 * Import clears its edit box on success.
@@ -68,3 +71,31 @@ lua5.1 tests/run.lua
 See `tests/README.md` for the layout.  No addon client is needed; the specs
 cover the string cleaner, version/context selection, zone flag detection,
 import/export round trips and the out-of-combat queue.
+
+## Trying it on a live 7.3.5 client
+
+Install by copying the three folders (`GSE`, `GSE_GUI`, `GSE_LDB`) into
+`Interface\AddOns`, not the repository root.  The saved variables from 2207 are
+forward compatible; `GSE.OneOffEvents` handles the one migration they need.  In
+order, the things the specs cannot prove:
+
+1. **Import a batch of sequences and walk away.**  They should all land without
+   `/reload`.  If one is skipped you will now see
+   "GS-E skipped a queue entry that failed:" instead of silence.
+2. **Import a sequence that uses trinkets** (`/use 13`, `/use 14`) and diff it
+   against the source text after re-exporting.  On 2207 those lines disappeared.
+3. **`/gs target`** toggles target-required protection and prints the new state;
+   it should survive a relog.
+4. **Open the editor's config tab** on a sequence with several versions: Arena,
+   Mythic+ and Timewalking now have dropdowns, and deleting a version should not
+   leave a version 0 or a version pointing at a gap.
+5. **Zone detection.**  Run a normal, a Heroic and a Mythic dungeon, a keystone
+   run and a Timewalking dungeon/raid, and confirm each picks the version you
+   expect.  If one does, the API debug window prints the raw instance type and
+   difficulty straight after the zone change - that pair is the thing to report,
+   since the difficulty numbers are the part that differs between client eras.
+
+To go back: `git checkout fork-base-2207`, or delete the three folders.  The one
+saved-variable change 2208 makes is renaming `MacroResetModifiers.RighttButton`
+to `RightButton` (plus stamping `ExecutedOneOffEvents`); on 2207 the renamed key
+is simply ignored, so the right-button modifier tick would read as off again.
